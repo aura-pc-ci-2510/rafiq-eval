@@ -1,0 +1,31 @@
+name: rafiq-eval
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download, verify, install, measure
+        shell: pwsh
+        run: ./ci/run.ps1
+      - name: Explore screens
+        shell: pwsh
+        run: |
+          cd ci
+          npm install --no-audit --no-fund playwright-core
+          node explore.js
+      - name: Stop app
+        if: always()
+        shell: pwsh
+        run: Get-Process | Where-Object { $_.Path -like '*Rafiq*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rafiq-eval
+          path: artifacts/
