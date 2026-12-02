@@ -32,16 +32,20 @@ $m.exe = $exe.FullName
 $m.install_dir_mb = [math]::Round(((Get-ChildItem $dir -Recurse -File | Measure-Object Length -Sum).Sum)/1MB,1)
 Get-ChildItem $dir -Recurse -Depth 3 | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.FullName.Substring($dir.Length) } | Out-File artifacts/install-tree.txt
 
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $exe.FullName -PassThru
-$win = $null; $cdp = $null
-while ($sw.Elapsed.TotalSeconds -lt 90 -and (-not $win -or -not $cdp)) {
+$win = $null; $ui = $null
+while ($sw.Elapsed.TotalSeconds -lt 90 -and (-not $win -or -not $ui)) {
   Start-Sleep -Milliseconds 100
   if (-not $win) { $q = Get-Process -Id $p.Id -ErrorAction SilentlyContinue; if ($q -and $q.MainWindowHandle -ne 0) { $win = $sw.Elapsed.TotalSeconds } }
-  if (-not $cdp) { try { $j = Invoke-RestMethod http://127.0.0.1:9222/json -TimeoutSec 1; if ($j | Where-Object { $_.type -eq 'page' -and $_.url -notmatch 'about:blank' }) { $cdp = $sw.Elapsed.TotalSeconds } } catch {} }
+  if ($win -and -not $ui) {
+    try { $w = [Windows.Automation.AutomationElement]::FromHandle((Get-Process -Id $p.Id).MainWindowHandle)
+      $c = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, "Let's start")
+      if ($w.FindFirst('Descendants', $c)) { $ui = $sw.Elapsed.TotalSeconds } } catch {}
+  }
 }
-$m.startup_window_seconds = $win; $m.startup_webview_loaded_seconds = $cdp
+$m.startup_window_seconds = $win; $m.startup_first_screen_ready_seconds = $ui
 Start-Sleep -Seconds 10
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Shot($name) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object Drawing.Bitmap $b.Width,$b.Height; $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $bmp.Save("artifacts/$name.png"); $g.Dispose(); $bmp.Dispose() }

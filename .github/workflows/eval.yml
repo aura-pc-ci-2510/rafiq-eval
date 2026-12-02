@@ -8,18 +8,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
       - name: Download, verify, install, measure
         shell: pwsh
         run: ./ci/run.ps1
-      - name: Explore screens
+      - name: Explore screens (UI automation)
         shell: pwsh
-        run: |
-          cd ci
-          npm install --no-audit --no-fund playwright-core
-          node explore.js
+        run: ./ci/ui.ps1
       - name: Stop app
         if: always()
         shell: pwsh
